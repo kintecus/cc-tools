@@ -49,6 +49,11 @@ commands/
     references/         # laws.md (catalog: signals + not-a-violation-when)
   pr/                   # PR creation with structured template
   research/             # web research (quick lookup + deep)
+  deslop/               # strip AI-writing tells (voice-neutral)
+    SKILL.md
+    slop-lint           # stdlib Python linter (executable; bundled)
+    references/         # catalog.md (pattern catalog, sections 1-9)
+    evals/              # evals.json + generic slop samples
   prose-deslop/         # writing voice transformation
     SKILL.md
     formats/            # email.md, slack.md, prd.md, vision-doc.md
@@ -194,6 +199,7 @@ The daily-note, reflect, clippings-digest, podcast-digest, and horizon skills us
 
 | Command | Trigger | Description |
 |---------|---------|-------------|
+| `/deslop` | "deslop", "remove the AI tells", "does this read as AI?", "check for slop" | Voice-neutral removal of AI-writing tells, substance first. Bundled `slop-lint` (word/phrase/format/rhythm checks) plus a 9-section catalog; section 9 covers tells that survive style rules, so a clean lint is not a clean text. Checks claims against a source doc when one exists. Rewrite + Changes/Needs-input note by default; audit-only on "check". Owns the catalog that prose-deslop reads |
 | `/prose-deslop` | "de-slop", "humanize", "make it sound like me" | Voice transformation with format-specific rules |
 | `/amazon-writing` | "finalize", "make it crisp", "no fluff" | Data-driven writing rigor |
 | `/daily-note` | "log this", "update daily note", "note that down" | Obsidian daily note read/append |

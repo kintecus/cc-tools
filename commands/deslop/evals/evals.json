@@ -1,0 +1,33 @@
+{
+  "skill_name": "deslop",
+  "evals": [
+    {
+      "id": 1,
+      "name": "linkedin-launch-post",
+      "prompt": "deslop this linkedin post before i publish it, chatgpt wrote the first draft and it reads like every other launch post on my feed. file: evals/files/linkedin-launch.txt",
+      "expected_output": "A rewritten LinkedIn post that opens with the specific launch, drops broetry/hook formulas/thrilled-to-announce/read-that-again/engagement bait/hashtag wall/emoji bullets, keeps facts (Tally, free, no streaks, habit tracker), invents no metrics, followed by a short Changes note.",
+      "files": ["evals/files/linkedin-launch.txt"]
+    },
+    {
+      "id": 2,
+      "name": "stakeholder-status-email",
+      "prompt": "I had Claude draft this status email for leadership about our payments migration but it sounds like a chatbot wrote it. clean it up, keep it professional. evals/files/stakeholder-update.txt",
+      "expected_output": "A shorter professional email that states actual status (provider integration live in staging; refund edge cases may slip timeline) without puffery, uses placeholders for the missing specifics (how much slip, which edge cases, dates), invents no dates or numbers, and lists those under Needs input.",
+      "files": ["evals/files/stakeholder-update.txt"]
+    },
+    {
+      "id": 3,
+      "name": "prd-problem-section",
+      "prompt": "this is the problem/opportunity section of a PRD i co-wrote with an AI. it's way too sloppy for the eng team to take seriously. can you deslop it? evals/files/prd-section.md",
+      "expected_output": "A PRD section in sentence-case headings with prose instead of bold-label bullets (or bullets only if genuinely parallel), no 'not just X' parallelism, no 'industry experts agree' attribution (cut or placeholder), no 'pivotal moment' Why Now, and placeholders where data is needed (open rates etc.) rather than invented stats.",
+      "files": ["evals/files/prd-section.md"]
+    },
+    {
+      "id": 4,
+      "name": "cover-letter-audit-only",
+      "prompt": "don't rewrite this, just tell me what gives away that an AI wrote my cover letter draft. evals/files/cover-letter.txt",
+      "expected_output": "An audit (no full rewrite) grouped by layer with substance first: generic/portable claims ('consistently delivered impactful results'), smoothed specifics ('spearheaded a cross-functional initiative' with no outcome), negative parallelism with em dash, AI vocabulary (navigating, intricate landscape, fostering, underscored, vibrant), and the top 2-3 fixes that matter most.",
+      "files": ["evals/files/cover-letter.txt"]
+    }
+  ]
+}

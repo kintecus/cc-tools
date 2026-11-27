@@ -30,6 +30,8 @@ This skill and `prose-deslop` solve different problems and work well together.
 
 If the user has not specified a prose-deslop format, skip step 2 unless the output reads like corporate AI. Use judgment.
 
+**deslop** owns the shared catalog of AI-writing tells (`${CLAUDE_PLUGIN_ROOT}/commands/deslop/references/catalog.md`). Its substance layer overlaps with this skill's weasel-word and evidence rules. On qualifiers this skill is stricter: deslop keeps an honest "probably", while finalized Amazon-style docs don't. When both apply, run this skill first, then a deslop pass for residual tells (negative parallelisms, rule of three, AI vocabulary, em dashes).
+
 ## Core rules
 
 ### 1. Kill weasel words

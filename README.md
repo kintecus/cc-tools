@@ -60,6 +60,7 @@ export GEMINI_API_KEY="your-key-from-aistudio.google.com/apikey"
 
 ## ⚡ Commands <a name="commands"></a>
 
+- **`/deslop`** - Strip AI-writing tells by fixing what they hide: puffery, smoothed-over specifics, negative parallelisms, AI vocabulary, and the paragraph-level patterns that survive style rules. Voice-neutral, with a bundled `slop-lint` script and pattern catalog. Rewrites by default, audits on request.
 - **`/prose-deslop`** - Transform AI-generated text into your natural writing voice, or polish drafts. Format-specific rules for Slack, email (personal/professional/BLUF), PRDs, and vision docs.
 - **`/amazon-writing`** - Apply Amazon-style writing rigor: eliminate weasel words, replace adjectives with data, enforce narrative prose, ensure evidence-backed claims.
 - **`/daily-note`** - Read and append to your Obsidian daily note. Timestamped, wikilinked activity entries across projects.

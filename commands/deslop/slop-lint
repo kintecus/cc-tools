@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""slop-lint: flag mechanical AI-writing tells in a text or markdown file.
+
+Usage: slop-lint FILE        (or "-" / no arg to read stdin)
+
+Reports word/phrase/formatting/residue hits with line numbers, "hot"
+paragraphs (3+ word-level hits), and rhythm heuristics. It is a checklist
+for a human or model editor, not a verdict: substance-level tells
+(puffery, smoothed specifics, invented facts) need judgment and are not
+detected here. Pattern IDs match references/catalog.md.
+
+Skips YAML frontmatter, fenced code blocks, inline code, and blockquotes.
+Stdlib only. Always exits 0 unless the input can't be read.
+"""
+from __future__ import annotations
+
+import re
+import statistics
+import sys
+from dataclasses import dataclass
+
+I = re.IGNORECASE
+
+# (id, regex, flags). Word-level families count toward paragraph density.
+WORD_PATTERNS: list[tuple[str, str, int]] = [
+    ("V-delve", r"\b(delv(e|es|ed|ing)|deep[- ]dive|dive (into|deeper)|unpack(s|ing)?)\b", I),
+    ("V-tapestry", r"\b(tapestry|realm|(ever-)?evolving landscape|landscape of)\b", I),
+    ("V-testament", r"\b(testament to|beacon of|embodiment of|hallmark of)\b", I),
+    ("V-pivotal", r"\b(pivotal|crucial|paramount)\b", I),
+    ("V-key", r"\bkey (takeaway|insight|factor|role|driver|player|component)s?\b", I),
+    ("V-showcase", r"\b(showcas(e|es|ed|ing)|underscor(e|es|ed|ing)|spotlight(s|ing)?)\b", I),
+    ("V-foster", r"\b(foster(s|ed|ing)?|cultivat(e|es|ed|ing)|nurtur(e|es|ed|ing))\b", I),
+    ("V-leverage", r"\b(leverag(e|es|ed|ing)|utiliz(e|es|ed|ing|ation)|harness(es|ed|ing)?|capitaliz(e|es|ing) on)\b", I),
+    ("V-elevate", r"\b(elevat(e|es|ing)|enhanc(e|es|ed|ing|ement)|empower(s|ed|ing)?|supercharg(e|es|ed|ing)|amplif(y|ies|ied|ying))\b", I),
+    ("V-unlock", r"\bunlock(s|ed|ing)? (the|your|new)\b", I),
+    ("V-seamless", r"\b(seamless(ly)?|robust|cutting-edge|state-of-the-art|best-in-class|world-class)\b", I),
+    ("V-intricate", r"\b(intricate|intricacies|multifaceted|interplay)\b", I),
+    ("V-meticulous", r"\b(meticulous(ly)?|painstakingly|carefully crafted)\b", I),
+    ("V-vibrant", r"\b(vibrant|bustling|thriving)\b", I),
+    ("V-journey", r"\b(journey|embark(s|ed|ing)?|navigat(e|es|ing) (the|your|through))\b", I),
+    ("V-hype", r"\b(game[- ]?changer|revolutionary|groundbreaking|transformative|paradigm shift)\b", I),
+    ("V-intensifier", r"\b(truly|incredibly|profoundly|remarkably|fundamentally)\b", I),
+    ("V-quietly", r"\bquietly\b", I),
+    ("V-align", r"\b(resonat(e|es|ed|ing) with|align(s|ed)? (with|to))\b", I),
+    ("V-boasts", r"\bboast(s|ed|ing)?\b", I),
+    ("V-garner", r"\b(garner(s|ed|ing)?|bolster(s|ed|ing)?|enduring|indelible|deeply rooted)\b", I),
+    ("V-transition", r"(^|[.!?]\s+)(Additionally|Furthermore|Moreover|Notably|Importantly),", 0),
+    ("V-era", r"\b(in today'?s (fast-paced|digital|ever)|in the digital age|in an era of|now more than ever)\b", I),
+    ("P-noting", r"\b(it'?s (worth noting|important to (note|remember))|it should be noted)\b", I),
+    ("P-core", r"\b(at its core|at the end of the day|when all is said and done)\b", I),
+    ("P-whenitcomes", r"\b(when it comes to|in the world of|with regard to)\b", I),
+    ("P-divein", r"\b(let'?s (dive|get started|break it down)|without further ado|buckle up)\b", I),
+    ("P-role", r"\bplay(s|ed|ing)? an? (\w+ )?role\b", I),
+    ("P-copula", r"\b(serv(es|ed|ing)|stand(s|ing)?|function(s|ed|ing)?|act(s|ed|ing)?) as (a|an|the)\b", I),
+    ("P-complexities", r"\b(navigat\w* the (complexities|nuances)|the ins and outs)\b", I),
+    ("P-whether", r"\b(whether you'?re an? \w+ or|from startups to enterprises)\b", I),
+    ("P-lookfurther", r"\b(look no further|ultimate guide|everything you need to know)\b", I),
+    ("P-thing", r"\b(here'?s the (thing|deal|kicker|catch)|let me be clear|the (hard |uncomfortable )?truth is|the reality is)\b", I),
+    ("P-summary", r"(^|[.!?]\s+)(In (conclusion|summary)|To sum up|All in all|Overall),", I),
+    ("P-future", r"\b(possibilities are endless|only time will tell|the future is bright|sky'?s the limit)\b", I),
+    ("P-moment", r"\bmark(s|ed|ing)? an? (pivotal|significant|key|major|new) (moment|shift|turning point|milestone|chapter)\b", I),
+    ("P-discussions", r"\b(shaped|sparked|generated|prompted) (broader |wider )?(conversations?|discussions?|debates?|reflection)\b", I),
+    ("P-presence", r"\bmaintains? an? (active|strong|robust) (digital|social media|online) presence\b", I),
+    ("P-assoc", r"\b(is|was|became|be) (closely |widely |particularly )?associated with\b|\bin connection with\b", I),
+    ("P-attrib", r"\b(experts (say|argue|agree)|studies (show|suggest)|industry reports|observers (note|have)|widely (regarded|recognized|considered))\b", I),
+    ("M-metaphor", r"\b(secret sauce|silver bullet|holy grail|north star|flywheel|growth engine|springboard)\b", I),
+    ("M-lives", r"\bwhere (your|the) \w+ (lives|sits)\b", I),
+]
+
+OTHER_PATTERNS: list[tuple[str, str, int]] = [
+    ("S-ing", r",\s+(highlighting|underscoring|emphasizing|reflecting|symbolizing|showcasing|signaling|signalling|cementing|solidifying|ensuring|fostering|contributing to|demonstrating|illustrating|marking)\b", I),
+    ("S-notx", r"\bnot (just|only|merely|simply) [^.;]{1,80}?\bbut\b|\b(it'?s|this is|that'?s) not [^.;]{1,50}[,.;—-]\s*(it'?s|this is|that'?s)\b|\bisn'?t about [^.;]{1,50}, it'?s about\b", I),
+    ("S-notx", r"(^|[.!?]\s+)Rather than\b|\bthe (question|problem|point) isn'?t\b", I),
+    ("S-despite", r"\bdespite (these|its|the|their) challenges\b|\bfaces? (several|many|significant) challenges\b", I),
+    ("S-tell", r"(^|[.!?]\s+)(Surprisingly|Interestingly|Crucially|Tellingly),|\bthis is where it gets\b|\bthis changes everything\b|\byou might be wondering\b|\bthe obvious question\b|\bimagine a world\b|\bpicture this\b|\bmatters more than (it sounds|you think)\b", I),
+    ("S-qa", r"\?\s+(Because|Simple|Easy|The answer)\b", 0),
+    ("S-reveal", r"\b(The (best|real|useful|exciting|interesting|scary|wild) part|The kicker|The catch|The result|The secret|The twist)( is)?:", I),
+    ("S-faux", r"\b(what (nobody|no one) tells you|(the part )?most people (miss|get wrong|don'?t realize))\b", I),
+    ("S-hedge", r"\b(may|might|could|can) (potentially|possibly)\b|\bcould possibly\b|\bmight help to\b", I),
+    ("S-rather", r"[.!?]\s+Or rather\b", 0),
+    ("B-opener", r"^\s*(Certainly|Absolutely|Of course|Great question|Sure thing)[!.,]", I),
+    ("B-syco", r"\byou'?re (absolutely|totally|completely) right\b|\bwhat a great (idea|question)\b", I),
+    ("B-offer", r"\b(would you like me to|let me know if you'?d like|i hope this helps|feel free to (reach out|ask|let me know)|happy to help)\b", I),
+    ("B-leadin", r"^\s*here(?:'s| is) (a|an|the|your) (polished|revised|refined|updated|rewritten|improved|cleaner|shorter|draft)\b", I),
+    ("B-placeholder", r"\[(your |company |client |insert |first |last )?(name|company|title|date|role|statistic|link|url|number|[^\]]*insert[^\]]*)\]|\bXX%", I),
+    ("B-disclaimer", r"\bas an ai\b|\bas a large language model\b|\bmy (last )?(knowledge|training) (update|cutoff)\b", I),
+    ("B-cite", r"contentReference|oaicite|turn\d+(search|news|view)\d+|utm_source=(chatgpt|openai|copilot)|referrer=grok", I),
+    ("B-hedge", r"\b(based on (the )?available information|(specific )?details (are|remain) (limited|scarce)|not widely (available|documented|disclosed|reported)|does not by itself establish|should be (understood|treated|read) as [^.]{1,40} rather than)\b", I),
+    ("L-thrilled", r"\b(i'?m|we'?re) (so )?(thrilled|excited|humbled|proud|delighted) to (announce|share)\b", I),
+    ("L-sink", r"\b(read that again|let that sink in|i'?ll say it (louder|again))\b", I),
+    ("L-bait", r"^\s*(agree|thoughts|wdyt)\s*\?", I),
+    ("L-hook", r"\bunpopular opinion\b|^\s*stop (doing|using) ", I),
+    ("L-list", r"\bhere are \d+ (lessons|things|tips|reasons|mistakes)\b", I),
+    ("L-humble", r"\bi don'?t usually post\b|\bthis might be controversial\b", I),
+    ("L-thread", r"🧵|\ba thread\b\s*[:👇]", I),
+    ("L-closer", r"\bthat'?s it\. that'?s the (post|tweet)\b", I),
+    ("L-repost", r"♻️|\brepost if\b", I),
+    ("L-nofluff", r"\bno fluff\b|\bjust value\b|\breal talk\b", I),
+    ("L-contrarian", r"\beveryone (says|thinks|tells you) [^.]{1,60}\.\s+(they'?re|that'?s|it'?s) wrong\b", I),
+    ("F-emdash", r"—", 0),
+    ("F-label", r"^\s*([-*+]|\d+\.)?\s*\*\*[^*\n]{1,40}(:\*\*|\*\*:)", 0),
+    ("F-unicode", r"[\U0001D400-\U0001D7FF]", 0),
+]
+
+EMOJI = re.compile(r"[\U0001F300-\U0001FAFF☀-➿⭐✅]")
+SMALL_WORDS = {"a", "an", "the", "and", "or", "but", "of", "to", "in", "on", "for",
+               "with", "at", "by", "vs", "via", "from", "as", "is", "into", "per"}
+TRIAD = re.compile(r"\b[\w'-]+(?: [\w'-]+){0,2}, [\w'-]+(?: [\w'-]+){0,2},? and [\w'-]+(?: [\w'-]+){0,2}\b")
+
+COMPILED_WORD = [(pid, re.compile(rx, fl | re.M)) for pid, rx, fl in WORD_PATTERNS]
+COMPILED_OTHER = [(pid, re.compile(rx, fl | re.M)) for pid, rx, fl in OTHER_PATTERNS]
+
+
+@dataclass
+class Hit:
+    line: int
+    pid: str
+    match: str
+    context: str
+
+
+def clean_lines(text: str) -> list[tuple[int, str]]:
+    """Return (lineno, text) for prose lines; blank string marks a paragraph break."""
+    out: list[tuple[int, str]] = []
+    lines = text.splitlines()
+    i = 0
+    if lines and lines[0].strip() == "---":
+        for j in range(1, len(lines)):
+            if lines[j].strip() == "---":
+                i = j + 1
+                break
+    in_fence = False
+    for n in range(i, len(lines)):
+        raw = lines[n]
+        if raw.lstrip().startswith(("```", "~~~")):
+            in_fence = not in_fence
+            out.append((n + 1, ""))
+            continue
+        if in_fence or raw.lstrip().startswith(">"):
+            out.append((n + 1, ""))
+            continue
+        out.append((n + 1, re.sub(r"`[^`]*`", "", raw)))
+    return out
+
+
+def paragraphs(lines: list[tuple[int, str]]) -> list[list[tuple[int, str]]]:
+    paras, cur = [], []
+    for ln, t in lines:
+        if t.strip():
+            cur.append((ln, t))
+        elif cur:
+            paras.append(cur)
+            cur = []
+    if cur:
+        paras.append(cur)
+    return paras
+
+
+def strip_md(t: str) -> str:
+    t = re.sub(r"^\s*(#+|[-*+]|\d+\.)\s+", "", t)
+    t = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", t)
+    return t.replace("**", "").replace("__", "")
+
+
+def sentences(text: str) -> list[str]:
+    parts = re.split(r"(?<=[.!?])\s+(?=[\"“(\[]?[A-Z0-9])", text)
+    return [p.strip() for p in parts if len(p.split()) >= 2]
+
+
+def snippet(line: str, m: re.Match) -> str:
+    a, b = max(0, m.start() - 30), min(len(line), m.end() + 30)
+    s = line[a:b].strip()
+    return ("…" if a > 0 else "") + s + ("…" if b < len(line) else "")
+
+
+def is_title_case(heading: str) -> bool:
+    words = re.findall(r"[A-Za-z][\w'-]*", heading)
+    if len(words) < 3:
+        return False
+    sig = [w for w in words[1:] if w.lower() not in SMALL_WORDS]
+    if len(sig) < 2:
+        return False
+    return all(w[0].isupper() for w in sig) and not all(w.isupper() for w in sig)
+
+
+def lint(text: str) -> str:
+    lines = clean_lines(text)
+    paras = paragraphs(lines)
+    hits: list[Hit] = []
+    word_hits_by_para: dict[int, int] = {}
+
+    for pi, para in enumerate(paras):
+        for ln, t in para:
+            for pid, rx in COMPILED_WORD:
+                for m in rx.finditer(t):
+                    hits.append(Hit(ln, pid, m.group(0).strip(" .!?,"), snippet(t, m)))
+                    word_hits_by_para[pi] = word_hits_by_para.get(pi, 0) + 1
+            for pid, rx in COMPILED_OTHER:
+                for m in rx.finditer(t):
+                    hits.append(Hit(ln, pid, m.group(0).strip(" .!?,"), snippet(t, m)))
+            hm = re.match(r"^\s*#{1,6}\s+(.*)", t)
+            if hm and is_title_case(hm.group(1)):
+                hits.append(Hit(ln, "F-titlecase", hm.group(1).strip(), hm.group(1).strip()))
+            body = strip_md(t)
+            if EMOJI.search(t[:4]) or (hm and EMOJI.search(hm.group(1))):
+                hits.append(Hit(ln, "F-emoji", t.strip()[:2], t.strip()[:60]))
+            bolds = re.findall(r"(?<!^)(?<![-*+] )\*\*[^*\n]+\*\*", t.strip())
+            if len(bolds) >= 2 or (bolds and not re.match(r"^\s*([-*+]|\d+\.)?\s*\*\*", t)):
+                hits.append(Hit(ln, "F-bold", ", ".join(bolds[:3]), t.strip()[:70]))
+            excl = re.findall(r"\w!(\s|$)", body)
+            if excl:
+                hits.append(Hit(ln, "F-exclaim", f"{len(excl)}x !", body.strip()[:70]))
+            tags = re.findall(r"(?<!\w)#\w+", body if not hm else "")
+            if len(tags) >= 5:
+                hits.append(Hit(ln, "L-hashtags", f"{len(tags)} hashtags", " ".join(tags[:5])))
+
+    prose = "\n".join(t for _, t in lines)
+    if re.search(r"[“”‘’]", prose) and re.search(r"[\"']", prose):
+        hits.append(Hit(0, "F-quotes", "curly + straight quotes mixed", ""))
+
+    # Rhythm heuristics.
+    rhythm: list[str] = []
+    all_sents: list[str] = []
+    for pi, para in enumerate(paras):
+        ptext = " ".join(strip_md(t) for _, t in para if not re.match(r"^\s*#", t))
+        sents = sentences(ptext)
+        all_sents.extend(sents)
+        starters = [s.split()[0].lower().strip("\"“(") for s in sents if s.split()]
+        run = 1
+        for a, b in zip(starters, starters[1:]):
+            run = run + 1 if a == b and a not in {"the", "a"} else 1
+            if run == 3:
+                rhythm.append(f"R-starter  L{para[0][0]}: 3+ consecutive sentences start with \"{a}\"")
+                break
+        triads = TRIAD.findall(ptext)
+        if len(triads) >= 2:
+            rhythm.append(f"R-triad    L{para[0][0]}: {len(triads)} \"X, Y, and Z\" lists in one paragraph")
+
+    stack, stack_start = 0, 0
+    for para in paras:
+        ptext = " ".join(strip_md(t) for _, t in para)
+        short = len(para) == 1 and len(sentences(ptext)) <= 1 and len(ptext.split()) < 14 and not para[0][1].lstrip().startswith(("#", "-", "*", "|"))
+        if short:
+            stack_start = stack_start if stack else para[0][0]
+            stack += 1
+        else:
+            if stack >= 4:
+                rhythm.append(f"R-stack    L{stack_start}: {stack} one-line paragraphs in a row (slogan stack)")
+            stack = 0
+    if stack >= 4:
+        rhythm.append(f"R-stack    L{stack_start}: {stack} one-line paragraphs in a row (slogan stack)")
+
+    # Paragraph-shape uniformity: models under style rules vary sentences but
+    # keep paragraphs the same size. Ignore headings/lists/short lines; drop the
+    # final paragraph (often a short closer) when there are enough to spare.
+    body = [len(" ".join(strip_md(t) for _, t in p).split()) for p in paras
+            if not p[0][1].lstrip().startswith(("#", "-", "*", "|", "+"))]
+    body = [n for n in body if n >= 30]
+    if len(body) >= 5:
+        body = body[:-1]
+    if len(body) >= 4:
+        pmean = statistics.mean(body)
+        pcv = statistics.pstdev(body) / pmean
+        if pcv < 0.2:
+            rhythm.append(f"R-parashape {len(body)} body paragraphs of near-equal length ({', '.join(map(str, body))} words, CV {pcv:.2f}); check catalog section 9")
+
+    lengths = [len(s.split()) for s in all_sents]
+    words = sum(len(strip_md(t).split()) for _, t in lines if t.strip())
+    if len(lengths) >= 8:
+        mean = statistics.mean(lengths)
+        cv = statistics.pstdev(lengths) / mean if mean else 0
+        band = sum(8 <= n <= 20 for n in lengths) / len(lengths)
+        if cv < 0.35:
+            rhythm.append(f"R-uniform  sentence length barely varies (mean {mean:.0f} words, CV {cv:.2f}); vary it")
+        if band >= 0.85 and len(lengths) >= 12:
+            rhythm.append(f"R-uniform  {band:.0%} of sentences fall in the 8-20 word band (2026 clamped-rhythm tell)")
+    if words >= 200 and not re.search(r"[;:()—]", prose):
+        rhythm.append("R-uniform  only commas and periods in 200+ words (post-em-dash-ban monotony)")
+
+    # Report.
+    out = []
+    density = len(hits) / words * 100 if words else 0
+    out.append(f"slop-lint: {words} words, {len(all_sents)} sentences, {len(hits)} hits ({density:.1f} per 100 words)")
+    hot = [(pi, n) for pi, n in word_hits_by_para.items() if n >= 3]
+    if hot:
+        out.append("\nHot paragraphs (3+ word/phrase hits = pattern, not coincidence):")
+        for pi, n in sorted(hot):
+            out.append(f"  L{paras[pi][0][0]}-{paras[pi][-1][0]}: {n} hits")
+    if hits:
+        out.append("\nFindings:")
+        for h in sorted(hits, key=lambda h: (h.line, h.pid)):
+            loc = f"L{h.line}" if h.line else "doc"
+            ctx = f'  "{h.context}"' if h.context and h.context != h.match else ""
+            out.append(f"  {loc:<5} {h.pid:<15} {h.match}{ctx}")
+    if rhythm:
+        out.append("\nRhythm:")
+        out.extend(f"  {r}" for r in rhythm)
+    if not hits and not rhythm:
+        out.append("\nNo mechanical tells found. Substance-level tells still need a read (see catalog section 1).")
+    return "\n".join(out)
+
+
+def main() -> int:
+    arg = sys.argv[1] if len(sys.argv) > 1 else "-"
+    if arg in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    try:
+        text = sys.stdin.read() if arg == "-" else open(arg, encoding="utf-8").read()
+    except OSError as e:
+        print(f"slop-lint: {e}", file=sys.stderr)
+        return 2
+    print(lint(text))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

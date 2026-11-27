@@ -1,6 +1,6 @@
 ---
 name: prose-deslop
-description: Transform AI-generated text into Ostap's natural writing style, or polish drafts while preserving voice. Use when the user asks to "de-slop", "humanize", "make it sound like me", or "polish" any text.
+description: Transform AI-generated text into Ostap's natural writing voice, or polish his drafts while preserving voice, with format rules for Slack, email, PRD, and vision docs. Use when the user asks to "make it sound like me", "humanize", "in my voice", "rewrite as me", or "polish" a draft. For stripping generic AI tells without a voice change, use deslop.
 ---
 
 # Prose De-slop Skill
@@ -31,11 +31,8 @@ Transform AI-generated text into Ostap's natural writing style, or polish Ostap'
 - **Subtle non-native patterns**: Occasional article variations, different preposition choices (but natural, not forced)
 
 ### What to Remove (AI tells)
+The full catalog of AI-writing tells (puffery, negative parallelisms, rule of three, AI vocabulary, chatbot residue, social-post patterns) lives in the deslop skill: `${CLAUDE_PLUGIN_ROOT}/commands/deslop/references/catalog.md`. Read it in Humanize mode. Voice-specific additions on top of it:
 - Preambles and throat-clearing ("I'd be happy to", "Let me help", "Here's what I'm thinking")
-- Excessive hedging ("might", "could potentially", "it's worth noting")
-- Formal transitions ("Furthermore", "Additionally", "In conclusion")
-- Bullet point overuse (use prose unless structure demands bullets)
-- Enthusiasm markers ("Great question!", "Excellent point!")
 - Safe corporate language ("leverage", "synergy", "circle back")
 
 ## Process
@@ -68,7 +65,7 @@ Read the appropriate format file from `${CLAUDE_PLUGIN_ROOT}/commands/prose-desl
 ### Step 3: Transform
 
 #### Humanize Mode (AI → Ostap)
-1. Strip all AI tells and preambles
+1. Strip AI tells per the deslop catalog (substance first: puffery and empty claims, then structure, then words). Optionally run `${CLAUDE_PLUGIN_ROOT}/commands/deslop/slop-lint` on the input as a checklist
 2. Break into shorter paragraphs (1-3 sentences max)
 3. Convert formal transitions to casual connectors or remove entirely
 4. Replace bullet lists with prose where appropriate
