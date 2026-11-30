@@ -83,6 +83,9 @@ commands/
   calendar/             # Apple Calendar read (icalBuddy) + write (EventKit)
     SKILL.md
     calendar-ek.swift   # EventKit write CLI (executable, `swift` shebang; bundled)
+  reminders/            # Apple Reminders read (icalBuddy) + write (EventKit)
+    SKILL.md
+    reminders-ek.swift  # EventKit write CLI, same pattern as calendar-ek
   statusline/           # configure/preview/troubleshoot the bundled statusline
     SKILL.md
   retro/                # session/daily retrospective (derived from retroscope)
@@ -208,7 +211,7 @@ The daily-note, reflect, clippings-digest, podcast-digest, and horizon skills us
 | `/research` | "research X", "look up X", "find docs for", "compare X vs Y" | Web research with quick/deep modes |
 | `/pr` | "create PR", "open PR", "push and create PR" | Structured PR with user-facing impact |
 | `/calendar` | "calendar", "schedule", "what's on today", "add to calendar", "create event", "schedule recurring" | Read Apple Calendar via icalBuddy; create/delete/skip/strip-alarms via the bundled `calendar-ek.swift` EventKit CLI. Supports one-off, RRULE series, and `--dates` irregular sets; `skip` drops single occurrences of a series (dry-run, all-or-nothing preflight) while `delete` always removes a whole series. Events get **no alerts** unless `--alarm-minutes` is passed. Writes deliberately avoid AppleScript, which cannot delete alarms (`-10000`) and silently attaches the account default alert |
-| `/reminders` | "reminders", "what's due", "overdue", "remind me to", "add a reminder", "mark X done", "clean up reminders", "reconcile reminders" | Read Apple Reminders via icalBuddy (fast, read-only); create reminders, mark complete, and run a guided reconcile/cleanup pass via AppleScript. Read-safe default; writes confirmed. Documents the Reminders AppleScript `with timeout` requirement and the timed-out-write-may-have-succeeded gotcha |
+| `/reminders` | "reminders", "what's due", "overdue", "remind me to", "add a reminder", "mark X done", "clean up reminders", "reconcile reminders" | Read Apple Reminders via icalBuddy (fast, read-only); add/reschedule/complete/delete and a guided reconcile/cleanup pass via the bundled `reminders-ek.swift` EventKit CLI. Read-safe default; writes confirmed. List names are fetched live (`reminders-ek lists`), never hardcoded. Writes moved off AppleScript in 0.36.0: cold-start AppleEvent timeouts (`-1712`), duplicates when a timed-out create had already saved, and `get name of lists` missing lists inside groups |
 | `/clippings-digest` | "digest clippings", "review clippings", "what have I clipped" | Digest unreviewed Obsidian clippings to the daily note + a self-contained HTML editorial page in `~/clipping-summaries/` |
 | `/podcast-digest` | "podcast digest", "digest my podcasts", "summarize recent podcasts", "what have I listened to" | Editorial digest of recent `pidcast` podcast/YouTube transcripts. Resolves the transcripts dir via `pidcast info`, filters to genuine podcast/YT by front-matter `url` (skips meeting recordings, tests, prior digests, analysis side-files), fans out to parallel Haiku subagents, synthesizes a through-line, and writes an HTML editorial page + Markdown archive note into the Obsidian vault (`03 - RESOURCES/Podcasts` default, resolved via `obsidian vault info=path`). Windowed by recency (default 30d); never overwrites |
 | `/ask-gemini` | "ask gemini", "what does gemini think", research needing current data | Delegate a question to Google Gemini (Antigravity CLI default, AI Studio API fallback) and return the answer inline |

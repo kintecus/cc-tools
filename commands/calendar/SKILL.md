@@ -38,7 +38,18 @@ The recommended buckets:
 - **Noise** — schedule feeds (buses, schools, holiday calendars, bin-collection reminders). Always exclude unless explicitly asked.
 - **On-demand** — list-style calendars (groceries, gifts, someday, maintenance). Include only when the question calls for it.
 
-Configure your own calendar names for each bucket by editing this file or passing them directly via `-ic` (include) flags. Example: if you have work calendars named `you@work.com` and `Work Projects`, put them in the work-only bucket.
+**Read the user's buckets before any query:** `calendar.groups` in `~/.config/cc-tools/config.yaml` maps bucket names (`core`, `work`, `family`, `on_demand`, `noise`, plus any custom ones) to verbatim calendar titles, and `calendar.write_targets` names the default calendar per kind of event. Pass a bucket's titles to `-ic` (or `noise` to `-ec`). Never fall back to an unfiltered query because the buckets are unknown.
+
+If the section is missing, run `swift "$CAL_EK" calendars`, propose buckets, and offer to save them there. Never write real calendar names into this skill file; the plugin is public and the config file is not.
+
+```yaml
+calendar:
+  groups:
+    core: ["Personal", "Family", "Work"]
+    noise: ["Bus Schedule", "Holidays in Poland"]
+  write_targets:
+    personal: "Personal"
+```
 
 Note: macOS Reminders lists show up in `icalBuddy calendars` because Reminders shares the EventKit store. For tasks, use `icalBuddy uncompletedTasks` (see Tasks section below).
 
@@ -123,7 +134,14 @@ swift "$CAL_EK" create --calendar "Family" --title "Dentist" \
   --start "2026-05-04 09:00" --duration 30 --notes "Optional notes"
 ```
 
-Use `--end "YYYY-MM-DD HH:MM"` instead of `--duration` when the end time is what you know. `--all-day` for all-day events. Times are local; there is no locale-dependent parsing to get wrong.
+Use `--end "YYYY-MM-DD HH:MM"` instead of `--duration` when the end time is what you know. Times are local; there is no locale-dependent parsing to get wrong.
+
+All-day events need only a date; they span that one day (pass `--end` for multi-day):
+
+```bash
+swift "$CAL_EK" create --calendar "Family" --title "School trip" --start 2026-05-04 --all-day
+swift "$CAL_EK" create --calendar "Family" --title "No PE kit" --dates 2026-05-04,2026-05-11 --all-day
+```
 
 ### Create an irregular multi-date set ("loosely recurring")
 

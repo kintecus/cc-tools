@@ -13,7 +13,8 @@
 //   calendar-ek list    --calendar NAME --from YYYY-MM-DD --to YYYY-MM-DD [--title TEXT]
 //   calendar-ek create  --calendar NAME --title TEXT
 //                       ( --start "YYYY-MM-DD HH:MM" (--end "YYYY-MM-DD HH:MM" | --duration MIN)
-//                       | --dates YYYY-MM-DD,YYYY-MM-DD,... --time HH:MM --duration MIN )
+//                       | --dates YYYY-MM-DD,YYYY-MM-DD,... --time HH:MM --duration MIN
+//                       | --start YYYY-MM-DD --all-day | --dates ... --all-day )
 //                       [--notes TEXT] [--location TEXT] [--rrule RRULE]
 //                       [--alarm-minutes N ...] [--all-day]
 //   calendar-ek delete  --calendar NAME (--id ID ... | --title TEXT --from DATE --to DATE)
@@ -271,15 +272,16 @@ func cmdCreate(_ args: Args, _ store: EKEventStore) {
     let allDay = args.has("all-day")
 
     // Build the list of (start, end) pairs.
+    // All-day events need no length; they span one calendar day unless --end says otherwise.
+    let oneDay: (Date) -> Date = { Calendar.current.date(byAdding: .day, value: 1, to: $0)! }
     var spans: [(Date, Date)] = []
     if let datesRaw = args.one("dates") {
-        let time = args.one("time") ?? "00:00"
-        guard let minutes = Int(args.one("duration") ?? "") else {
-            die("--dates requires --duration MIN")
-        }
+        let time = allDay ? "00:00" : (args.one("time") ?? "00:00")
+        let minutes = Int(args.one("duration") ?? "")
+        guard allDay || minutes != nil else { die("--dates requires --duration MIN (or --all-day)") }
         for day in datesRaw.split(separator: ",") {
             let start = parseLocal("\(day.trimmingCharacters(in: .whitespaces)) \(time)", what: "--dates entry")
-            spans.append((start, start.addingTimeInterval(Double(minutes) * 60)))
+            spans.append((start, allDay ? oneDay(start) : start.addingTimeInterval(Double(minutes!) * 60)))
         }
     } else {
         let start = parseLocal(args.require("start"), what: "--start")
@@ -288,8 +290,10 @@ func cmdCreate(_ args: Args, _ store: EKEventStore) {
             end = parseLocal(e, what: "--end")
         } else if let minutes = Int(args.one("duration") ?? "") {
             end = start.addingTimeInterval(Double(minutes) * 60)
+        } else if allDay {
+            end = oneDay(start)
         } else {
-            die("--start requires --end or --duration")
+            die("--start requires --end or --duration (or --all-day)")
         }
         spans.append((start, end))
     }
